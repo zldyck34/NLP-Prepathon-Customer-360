@@ -1,6 +1,6 @@
 # Agentic Customer 360 — Proactive Intervention Desk
 
-**Live site:** [namang34.github.io/customer360-final](https://namang34.github.io/customer360-final/) — an overview, plus a [replay](https://namang34.github.io/customer360-final/replay.html) that steps through all 74 days of each scenario.
+**Live site:** [zldyck34.github.io/NLP-Prepathon-Customer-360](https://zldyck34.github.io/NLP-Prepathon-Customer-360/) — an overview, plus a [replay](https://zldyck34.github.io/NLP-Prepathon-Customer-360/replay.html) that steps through all 74 days of each scenario.
 
 Inter IIT Tech Meet 15.0 Prepathon. An ambient multi-agent system that watches a
 retail banking customer's event streams, infers what is happening in their life,
