@@ -8,7 +8,7 @@ from typing import Any
 
 from . import prompts
 from .llm import LLM, LLMUnavailable, NullLLM, complete_json
-from .memory import EpisodicMemory
+from .memory import EpisodicMemory, _parse
 from .schema import Action, ConfidenceBand, InferredState
 from .semantic import Retrieved, SemanticMemory
 from .synthesis import Synthesis
@@ -47,7 +47,6 @@ class ActionProposer:
     def __init__(self, semantic: SemanticMemory, llm: LLM | None = None) -> None:
         self.semantic = semantic
         self.llm = llm or NullLLM()
-        self.llm_uses = 0
         self.llm_failures = 0
 
     def propose(
@@ -132,7 +131,6 @@ class ActionProposer:
             gate_reason=f"high confidence, stage={stage}",
         )
 
-
     def _query(self, synthesis: Synthesis, stage: str) -> str:
         """Build the retrieval query from the diagnosis and the signals behind it."""
         signals = " ".join(f.signal.replace("_", " ") for f in synthesis.corroboration.findings)
@@ -152,8 +150,6 @@ class ActionProposer:
         ]
         if not previous:
             return "early"
-
-        from .memory import _parse
 
         first_escalation = _parse(previous[0]["as_of_time"])
         age_days = (synthesis.as_of - first_escalation).days
@@ -210,7 +206,6 @@ class ActionProposer:
             subtype = str(subtype) if subtype not in (None, "", "null") else None
             if action is Action.NO_ACTION:
                 subtype = None
-            self.llm_uses += 1
             return action, subtype, str(result.get("rationale", ""))[:220]
         except (LLMUnavailable, ValueError, KeyError, TypeError):
             self.llm_failures += 1

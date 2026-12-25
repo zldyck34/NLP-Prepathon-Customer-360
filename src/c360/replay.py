@@ -92,7 +92,6 @@ class ReplayEngine:
         self.speed = self.config.seconds_per_sim_day if speed is None else float(speed)
         self.tick_interval = tick_interval
         self.strict = strict
-        self._sleep_fn = sleep_fn
 
         self.entities: dict[str, Any] = {}
         self.history: list[Event] = []
@@ -104,7 +103,6 @@ class ReplayEngine:
             self.config.simulated_start, seconds_per_sim_day=self.speed, sleep_fn=sleep_fn
         )
         self._loaded = False
-
 
     def load(self) -> "ReplayEngine":
         entities_path = self.dir / "entities.json"
@@ -192,7 +190,6 @@ class ReplayEngine:
         for report in (self.history_report, self.live_report):
             if report and not report.ok:
                 self.warnings.append(f"{report.path.name}: {len(report.rejected)} row(s) rejected")
-
 
     def stream(self) -> Iterator[Tick]:
         """Yield ticks in simulated-time order, advancing the clock before each one."""

@@ -29,7 +29,6 @@ class SimClock:
         self.seconds_per_sim_day = float(seconds_per_sim_day)
         self._sleep = sleep_fn if sleep_fn is not None else time.sleep
         self.total_slept_seconds = 0.0
-        self.advance_count = 0
 
     @property
     def now(self) -> datetime:
@@ -39,10 +38,6 @@ class SimClock:
     @property
     def start(self) -> datetime:
         return self._start
-
-    @property
-    def elapsed(self) -> timedelta:
-        return self._now - self._start
 
     def advance_to(self, target: datetime) -> None:
         """Move simulated time forward to `target`, pacing in wall-clock if asked."""
@@ -61,7 +56,6 @@ class SimClock:
             self._sleep(sleep_for)
 
         self._now = target
-        self.advance_count += 1
 
     def __repr__(self) -> str:
         return f"SimClock(now={self._now.isoformat()}, speed={self.seconds_per_sim_day}s/day)"

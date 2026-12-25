@@ -1,16 +1,13 @@
 """
-End-to-end run: replay engine -> decision -> inferred-events file.
+Plumbing check: replay engine -> decision -> inferred-events file.
 
     python run_pipeline.py data/scenario_03 --speed 0
     python run_pipeline.py data/scenario_03 --speed 0 --out out/
 
-Right now the "decision" is a DUMMY rule that always says no_significant_event.
-That is deliberate and is the whole point of step 2: it proves the plumbing --
-replay, PII redaction, checkpoint validation, file writing, graded-timestamp
-coverage -- works before any agent exists to blame.
-
-In step 5 the dummy_decision() function below gets replaced by the Synthesis
-Agent. Nothing else in this file has to change.
+The "decision" here is a DUMMY rule that always says no_significant_event. That is
+deliberate: it proves the plumbing -- replay, PII redaction, checkpoint validation,
+file writing, graded-timestamp coverage -- without involving any agent. The real
+system runs from run_evaluation.py and watch.py.
 """
 
 from __future__ import annotations
@@ -41,16 +38,14 @@ from c360.schema import Action, ConfidenceBand, Event, HitlStatus, InferredState
 
 def dummy_decision(as_of, events_today: list[Event], redactor: Redactor) -> Checkpoint:
     """
-    Placeholder for the Synthesis + Action + Critique cascade.
+    Stand-in for the Synthesis + Action + Critique cascade.
 
     It reports only what it can see without reasoning: how many events arrived,
     which source systems they came from, and their ids. Always no_action -- an
     honest "I have no opinion" rather than a fake one.
 
     Note the notes field already cites event_ids. That is not decoration: the
-    writer REFUSES any row that proposes an action without citations, so getting
-    into the habit here means the real agents inherit a format that already
-    satisfies the graded explainability requirement.
+    writer REFUSES any row that proposes an action without citations.
     """
     if not events_today:
         notes = "No events observed since the previous checkpoint."
@@ -87,7 +82,6 @@ def main() -> int:
     print("-" * 72)
 
     # History is backstory: loaded up front, all of it before simulated_start.
-    # In step 3 this is where episodic memory gets seeded.
     print(f"seeded {len(engine.history)} history events as backstory")
 
     events_today: list[Event] = []

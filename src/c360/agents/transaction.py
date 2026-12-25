@@ -42,133 +42,136 @@ class TransactionAgent(PerceptionAgent):
     # EVENT-BASED
 
     def on_event(self, event, as_of: datetime, ctx: PerceptionContext) -> list[Finding]:
-        findings: list[Finding] = []
-        payload = event.payload
-        amount = _number(payload.get("amount"))
-
-        # card activity
+        amount = _number(event.payload.get("amount"))
         if event.source_system == "card_payments" and event.event_type == "purchase":
-            category = (payload.get("mcc_category") or "").lower()
-            merchant = (payload.get("merchant_name") or "").lower()
-
-            if category in MEDICAL_CATEGORIES:
-                if amount >= MAJOR_EXPENSE_ABSOLUTE:
-                    findings.append(
-                        self.finding(
-                            as_of,
-                            "major_medical_expense",
-                            SignalStrength.STRONG,
-                            [event],
-                            detail=(
-                                f"Medical charge of {amount:,.0f} -- an order of magnitude above "
-                                f"routine healthcare spend ({cited([event])})"
-                            ),
-                            amount=amount,
-                        )
-                    )
-                else:
-                    findings.append(
-                        self.finding(
-                            as_of,
-                            "healthcare_spend",
-                            SignalStrength.MODERATE,
-                            [event],
-                            detail=f"Healthcare/pharmacy spend of {amount:,.0f} ({cited([event])})",
-                            amount=amount,
-                        )
-                    )
-
-            if category in BABY_CATEGORIES or any(h in merchant for h in BABY_MERCHANT_HINTS):
-                # ONE baby purchase is a gift. A PATTERN is a household change. This
-                # distinction is doing real work.
-                prior = self._baby_purchase_count(as_of, ctx, event)
-                findings.append(
-                    self.finding(
-                        as_of,
-                        "baby_retail_spend",
-                        SignalStrength.STRONG if prior >= 1 else SignalStrength.MODERATE,
-                        [event],
-                        detail=(
-                            f"Purchase at a baby/child retailer, {amount:,.0f}"
-                            + (f" -- the {_ordinal(prior + 1)} in 60 days" if prior else " (first seen)")
-                            + f" ({cited([event])})"
-                        ),
-                        amount=amount,
-                        mcc=category,
-                        prior_baby_purchases=prior,
-                    )
-                )
-
-        # A refund is money coming back, not distress.
+            return self._on_purchase(event, as_of, ctx, amount)
         if event.source_system == "card_payments" and event.event_type == "refund":
-            if amount >= 1_000:
-                findings.append(
-                    self.finding(
-                        as_of,
-                        "unusual_refund",
-                        SignalStrength.WEAK,
-                        [event],
-                        detail=f"Refund of {amount:,.0f} from {payload.get('merchant_name')}",
-                        amount=amount,
-                    )
-                )
-
-        # ledger
+            return self._on_refund(event, as_of, amount)
         if event.source_system == LEDGER:
-            txn_type = (payload.get("transaction_type") or "").lower()
-
-            if event.event_type == "deposit" and txn_type in REPLACEMENT_INCOME_TYPES:
-                findings.append(
-                    self.finding(
-                        as_of,
-                        "income_replacement",
-                        SignalStrength.STRONG,
-                        [event],
-                        detail=(
-                            f"Regular salary replaced by {txn_type} of {amount:,.0f} -- income "
-                            f"source has changed, not merely dipped ({cited([event])})"
-                        ),
-                        amount=amount,
-                        transaction_type=txn_type,
-                    )
-                )
-
-            if event.event_type == "deposit" and txn_type in WINDFALL_TYPES:
-                # scenario_03's tax refund.
-                findings.append(
-                    self.finding(
-                        as_of,
-                        "large_inbound_deposit",
-                        SignalStrength.WEAK,
-                        [event],
-                        detail=f"Inbound {txn_type} of {amount:,.0f} ({cited([event])})",
-                        amount=amount,
-                        transaction_type=txn_type,
-                    )
-                )
-
-            if event.event_type == "withdrawal" and amount >= LARGE_TRANSFER_ABSOLUTE:
-                findings.append(
-                    self.finding(
-                        as_of,
-                        "savings_drawdown",
-                        SignalStrength.STRONG,
-                        [event],
-                        detail=(
-                            f"Withdrawal of {amount:,.0f} ({txn_type}), balance now "
-                            f"{_number(payload.get('balance_after')):,.0f} ({cited([event])})"
-                        ),
-                        amount=amount,
-                    )
-                )
-
-            if event.event_type == "standing_instruction":
-                findings.extend(self._new_commitment(event, as_of, ctx, txn_type, amount))
-
-        # transfers out
+            return self._on_ledger_entry(event, as_of, ctx, amount)
         if event.source_system in TRANSFER_SYSTEMS and event.event_type == "outbound_transfer":
-            findings.extend(self._on_outbound_transfer(event, as_of, ctx, amount))
+            return self._on_outbound_transfer(event, as_of, ctx, amount)
+        return []
 
+    def _on_purchase(self, event, as_of, ctx, amount) -> list[Finding]:
+        findings: list[Finding] = []
+        category = (event.payload.get("mcc_category") or "").lower()
+
+        if category in MEDICAL_CATEGORIES:
+            if amount >= MAJOR_EXPENSE_ABSOLUTE:
+                findings.append(
+                    self.finding(
+                        as_of,
+                        "major_medical_expense",
+                        SignalStrength.STRONG,
+                        [event],
+                        detail=(
+                            f"Medical charge of {amount:,.0f} -- an order of magnitude above "
+                            f"routine healthcare spend ({cited([event])})"
+                        ),
+                        amount=amount,
+                    )
+                )
+            else:
+                findings.append(
+                    self.finding(
+                        as_of,
+                        "healthcare_spend",
+                        SignalStrength.MODERATE,
+                        [event],
+                        detail=f"Healthcare/pharmacy spend of {amount:,.0f} ({cited([event])})",
+                        amount=amount,
+                    )
+                )
+
+        if _is_baby_purchase(event):
+            # ONE baby purchase is a gift. A PATTERN is a household change. This
+            # distinction is doing real work.
+            prior = self._baby_purchase_count(as_of, ctx, event)
+            findings.append(
+                self.finding(
+                    as_of,
+                    "baby_retail_spend",
+                    SignalStrength.STRONG if prior >= 1 else SignalStrength.MODERATE,
+                    [event],
+                    detail=(
+                        f"Purchase at a baby/child retailer, {amount:,.0f}"
+                        + (f" -- the {_ordinal(prior + 1)} in 60 days" if prior else " (first seen)")
+                        + f" ({cited([event])})"
+                    ),
+                    amount=amount,
+                    mcc=category,
+                    prior_baby_purchases=prior,
+                )
+            )
+        return findings
+
+    def _on_refund(self, event, as_of, amount) -> list[Finding]:
+        # A refund is money coming back, not distress.
+        if amount < 1_000:
+            return []
+        return [
+            self.finding(
+                as_of,
+                "unusual_refund",
+                SignalStrength.WEAK,
+                [event],
+                detail=f"Refund of {amount:,.0f} from {event.payload.get('merchant_name')}",
+                amount=amount,
+            )
+        ]
+
+    def _on_ledger_entry(self, event, as_of, ctx, amount) -> list[Finding]:
+        findings: list[Finding] = []
+        txn_type = (event.payload.get("transaction_type") or "").lower()
+
+        if event.event_type == "deposit" and txn_type in REPLACEMENT_INCOME_TYPES:
+            findings.append(
+                self.finding(
+                    as_of,
+                    "income_replacement",
+                    SignalStrength.STRONG,
+                    [event],
+                    detail=(
+                        f"Regular salary replaced by {txn_type} of {amount:,.0f} -- income "
+                        f"source has changed, not merely dipped ({cited([event])})"
+                    ),
+                    amount=amount,
+                    transaction_type=txn_type,
+                )
+            )
+
+        if event.event_type == "deposit" and txn_type in WINDFALL_TYPES:
+            # scenario_03's tax refund.
+            findings.append(
+                self.finding(
+                    as_of,
+                    "large_inbound_deposit",
+                    SignalStrength.WEAK,
+                    [event],
+                    detail=f"Inbound {txn_type} of {amount:,.0f} ({cited([event])})",
+                    amount=amount,
+                    transaction_type=txn_type,
+                )
+            )
+
+        if event.event_type == "withdrawal" and amount >= LARGE_TRANSFER_ABSOLUTE:
+            findings.append(
+                self.finding(
+                    as_of,
+                    "savings_drawdown",
+                    SignalStrength.STRONG,
+                    [event],
+                    detail=(
+                        f"Withdrawal of {amount:,.0f} ({txn_type}), balance now "
+                        f"{_number(event.payload.get('balance_after')):,.0f} ({cited([event])})"
+                    ),
+                    amount=amount,
+                )
+            )
+
+        if event.event_type == "standing_instruction":
+            findings.extend(self._new_commitment(event, as_of, ctx, txn_type, amount))
         return findings
 
     @staticmethod
@@ -178,9 +181,7 @@ class TransactionAgent(PerceptionAgent):
         for event in ctx.memory.events_as_of(as_of, since_days=60, source_systems=["card_payments"]):
             if event.event_id == current.event_id or event.event_type != "purchase":
                 continue
-            category = (event.payload.get("mcc_category") or "").lower()
-            merchant = (event.payload.get("merchant_name") or "").lower()
-            if category in BABY_CATEGORIES or any(h in merchant for h in BABY_MERCHANT_HINTS):
+            if _is_baby_purchase(event):
                 count += 1
         return count
 
@@ -399,6 +400,12 @@ class TransactionAgent(PerceptionAgent):
                 baseline_rate=round(baseline, 3),
             )
         ]
+
+
+def _is_baby_purchase(event) -> bool:
+    category = (event.payload.get("mcc_category") or "").lower()
+    merchant = (event.payload.get("merchant_name") or "").lower()
+    return category in BABY_CATEGORIES or any(h in merchant for h in BABY_MERCHANT_HINTS)
 
 
 def _ordinal(n: int) -> str:

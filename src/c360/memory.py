@@ -154,10 +154,6 @@ class EpisodicMemory:
         )
         self.conn.commit()
 
-    def record_findings(self, findings: Iterable[Finding]) -> None:
-        for finding in findings:
-            self.record_finding(finding)
-
     def record_decision(self, checkpoint: Checkpoint) -> None:
         self.conn.execute(
             "INSERT INTO decisions (customer_id, as_of_time, inferred_state, confidence_band, "
@@ -228,9 +224,6 @@ class EpisodicMemory:
                 )
         return events
 
-    def count_as_of(self, as_of: datetime, **kwargs: Any) -> int:
-        return len(self.events_as_of(as_of, **kwargs))
-
     def findings_as_of(
         self,
         as_of: datetime,
@@ -283,15 +276,6 @@ class EpisodicMemory:
 
     # Derived views the perception agents lean on
 
-    def source_systems_active(
-        self, as_of: datetime, *, since_days: float = 14
-    ) -> dict[str, int]:
-        """How many events per source system in the trailing window."""
-        counts: dict[str, int] = {}
-        for event in self.events_as_of(as_of, since_days=since_days):
-            counts[event.source_system] = counts.get(event.source_system, 0) + 1
-        return counts
-
     def daily_rate(
         self,
         as_of: datetime,
@@ -331,7 +315,6 @@ class EpisodicMemory:
             )
         ]
         return len(events) / window
-
 
     @staticmethod
     def _row_to_event(row: sqlite3.Row) -> Event:

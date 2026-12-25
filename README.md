@@ -131,7 +131,7 @@ src/c360/
   scoring.py      the evaluation harness
 run_replay.py       step-1 smoke test (pass --speed 0; the default is the
                     scenario's own 30s per simulated day)
-run_pipeline.py     replay -> decision -> file
+run_pipeline.py     plumbing check: replay -> dummy decision -> file
 run_evaluation.py   run + score all scenarios
 watch.py            terminal visibility layer
 compare_live.py     offline vs live, same run, side by side

@@ -163,13 +163,3 @@ Return ONLY a JSON object, no prose:
 
 Use "downgrade" if an intervention is warranted but this one is too aggressive.
 Use "reject" only if the evidence does not support acting at all."""
-
-
-ALL_PROMPTS = {
-    "usage.search_intent": SEARCH_INTENT,
-    "support.ticket_theme": TICKET_THEME,
-    "life_signal.social": SOCIAL_LIFE_EVENT,
-    "synthesis": SYNTHESIS,
-    "action_proposer": PROPOSER,
-    "critique": CRITIC,
-}

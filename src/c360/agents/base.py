@@ -58,18 +58,6 @@ class PerceptionContext:
     llm: LLM = field(default_factory=NullLLM)
     llm_failures: int = 0
 
-    @property
-    def accounts(self) -> dict[str, str]:
-        """account_id -> account type, e.g. {'ACC_SAV_003': 'savings'}."""
-        return {
-            a["account_id"]: a.get("type", "")
-            for a in self.entities.get("accounts", [])
-            if a.get("account_id")
-        }
-
-    def account_type(self, account_id: str | None) -> str:
-        return self.accounts.get(account_id or "", "")
-
     def note_llm_failure(self) -> None:
         self.llm_failures += 1
 
@@ -90,7 +78,6 @@ class PerceptionAgent(ABC):
     def on_tick(self, as_of: datetime, ctx: PerceptionContext) -> list[Finding]:
         """Time-based trigger. Default: nothing."""
         return []
-
 
     def finding(
         self,

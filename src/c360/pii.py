@@ -26,18 +26,14 @@ class Redactor:
 
     customer_id: str | None = None
     name: str | None = None
-    account_ids: tuple[str, ...] = ()
 
     @classmethod
     def from_entities(cls, entities: dict[str, Any]) -> "Redactor":
         profile = entities.get("profile") or {}
-        accounts = entities.get("accounts") or []
         return cls(
             customer_id=entities.get("customer_id"),
             name=profile.get("name"),
-            account_ids=tuple(a.get("account_id") for a in accounts if a.get("account_id")),
         )
-
 
     def _name_patterns(self) -> list[tuple[str, re.Pattern[str]]]:
         """Match the full name and each of its parts, longest first."""

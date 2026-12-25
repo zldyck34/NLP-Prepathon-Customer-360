@@ -134,9 +134,6 @@ class Synthesis:
     decided_by: str = "rules"
     carried_forward: bool = False
 
-    @property
-    def is_significant(self) -> bool:
-        return self.inferred_state is not InferredState.NO_SIGNIFICANT_EVENT
 
 
 class SynthesisAgent:
@@ -146,7 +143,6 @@ class SynthesisAgent:
         self.llm = llm or NullLLM()
         self.window_days = window_days
         self.llm_failures = 0
-        self.llm_uses = 0
 
     def synthesise(self, as_of: datetime, board: StateBoard) -> Synthesis:
         corroboration = board.corroboration(as_of, window_days=self.window_days)
@@ -203,7 +199,6 @@ class SynthesisAgent:
             chosen = self._ask_llm([r[0] for r in ranked[:3]], findings)
             if chosen is not None:
                 state, rationale = chosen
-                self.llm_uses += 1
                 return state, rationale, f"llm:{getattr(self.llm, 'model', '?')}"
 
         return top_state, _rule_rationale(top_state, findings, corroboration), "rules"
@@ -226,7 +221,6 @@ class SynthesisAgent:
         except (LLMUnavailable, ValueError, KeyError, TypeError):
             self.llm_failures += 1
             return None
-
 
     def _carry_forward(self, as_of, board, corroboration) -> Synthesis:
         """No findings in the window -- keep believing what we believed."""

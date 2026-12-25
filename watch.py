@@ -77,7 +77,7 @@ def main() -> int:
 
     pipeline = Pipeline(
         args.scenario,
-        speed=args.speed if args.speed is not None else pipelines_default(args.scenario),
+        speed=args.speed if args.speed is not None else default_speed(args.scenario),
         offline=not args.live,
         trace_path=args.out / f"{args.scenario.name}.trace.jsonl",
     )
@@ -160,7 +160,7 @@ def main() -> int:
     return 0
 
 
-def pipelines_default(scenario: Path) -> float:
+def default_speed(scenario: Path) -> float:
     """Use the pacing the scenario config asks for unless told otherwise."""
     import json
 

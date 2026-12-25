@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Iterable, Sequence
 
-from .findings import Finding, SignalStrength
+from .findings import Finding
 from .memory import EpisodicMemory
 from .schema import Action, ConfidenceBand, HitlStatus, InferredState
 
@@ -42,15 +42,9 @@ class Corroboration:
     @property
     def is_corroborated(self) -> bool:
         """The corroboration test, in board terms. guardrail.check applies the same rule
-    to the restricted Corroboration that synthesis produces, not to this one.
-    """
+        to the restricted Corroboration that synthesis produces, not to this one.
+        """
         return self.independent_source_count >= 2
-
-    @property
-    def strongest(self) -> SignalStrength | None:
-        if not self.findings:
-            return None
-        return max((f.strength for f in self.findings), key=lambda s: s.score)
 
     def explain(self) -> str:
         if not self.findings:

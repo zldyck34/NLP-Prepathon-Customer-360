@@ -43,10 +43,7 @@ class CritiqueAgent:
     def __init__(self, llm: LLM | None = None, max_retries: int = 1) -> None:
         self.llm = llm or NullLLM()
         self.max_retries = max_retries
-        self.llm_uses = 0
         self.llm_failures = 0
-        self.rejections = 0
-        self.downgrades = 0
 
     def review(
         self,
@@ -64,13 +61,11 @@ class CritiqueAgent:
         # check 1: the red-herring pattern (code)
         checks["corroborated"] = guardrail.passed
         if not guardrail.passed:
-            self.rejections += 1
             return Critique("reject", guardrail.reason, checks)
 
         # check 2: policy actually authorises this (code)
         checks["policy_backed"] = bool(proposal.policy_ids)
         if not proposal.policy_ids:
-            self.rejections += 1
             return Critique(
                 "reject",
                 f"No retrieved policy authorises {proposal.action.value}.",
@@ -81,14 +76,12 @@ class CritiqueAgent:
         contradiction = _contradiction(proposal.action, synthesis.inferred_state)
         checks["no_contradiction"] = contradiction is None
         if contradiction:
-            self.rejections += 1
             return Critique("reject", contradiction, checks)
 
         # check 4: single-event dominance (code)
         distinct_events = len(set(synthesis.corroboration.event_ids))
         checks["multiple_events"] = distinct_events >= 2
         if distinct_events < 2:
-            self.rejections += 1
             return Critique(
                 "reject",
                 f"{proposal.action.value} rests on {distinct_events} distinct event(s).",
@@ -106,21 +99,20 @@ class CritiqueAgent:
             )
 
         verdict, reason = judged
+        decided_by = f"llm:{getattr(self.llm, 'model', '?')}"
         if verdict == "reject":
-            self.rejections += 1
-            return Critique("reject", reason, checks, decided_by=f"llm:{getattr(self.llm,'model','?')}")
+            return Critique("reject", reason, checks, decided_by=decided_by)
         if verdict == "downgrade":
-            self.downgrades += 1
             revised = _downgrade(proposal.action)
             return Critique(
                 "downgrade",
                 reason,
                 checks,
-                decided_by=f"llm:{getattr(self.llm,'model','?')}",
+                decided_by=decided_by,
                 revised_action=revised,
                 revised_subtype=None if revised is Action.NO_ACTION else proposal.action_subtype,
             )
-        return Critique("accept", reason, checks, decided_by=f"llm:{getattr(self.llm,'model','?')}")
+        return Critique("accept", reason, checks, decided_by=decided_by)
 
     def _ask_llm(self, proposal: ActionProposal, synthesis: Synthesis):
         if isinstance(self.llm, NullLLM):
@@ -137,12 +129,11 @@ class CritiqueAgent:
             f"Authorising policy: {proposal.policy_text[:900]}\n\n"
             f"Evidence:\n{evidence}"
         )
-        for attempt in range(self.max_retries + 1):
+        for _ in range(self.max_retries + 1):
             try:
                 result = complete_json(self.llm, prompts.CRITIC, user, role="critique")
                 verdict = str(result.get("verdict", "")).strip().lower()
                 if verdict in ("accept", "downgrade", "reject"):
-                    self.llm_uses += 1
                     return verdict, str(result.get("reason", ""))[:200]
             except (LLMUnavailable, ValueError, KeyError, TypeError):
                 self.llm_failures += 1
@@ -196,14 +187,11 @@ class HitlStub:
     def __init__(self, interactive: bool = False, responses: list[str] | None = None) -> None:
         self.interactive = interactive
         self.responses = list(responses or [])
-        self.escalated = 0
-        self.reviewed = 0
 
     def route(self, proposal: ActionProposal, synthesis: Synthesis) -> HitlDecision:
         if proposal.action is Action.NO_ACTION:
             return HitlDecision(HitlStatus.AUTO_APPROVED, Action.NO_ACTION, None, "no action to review")
 
-        self.escalated += 1
         if not (self.interactive or self.responses):
             return HitlDecision(
                 HitlStatus.ESCALATED,
@@ -214,7 +202,6 @@ class HitlStub:
         return self._collect(proposal, synthesis)
 
     def _collect(self, proposal: ActionProposal, synthesis: Synthesis) -> HitlDecision:
-        self.reviewed += 1
         if self.responses:
             answer = self.responses.pop(0).strip().lower()
         else:  # pragma: no cover -- interactive path
